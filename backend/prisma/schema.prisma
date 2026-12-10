@@ -9,12 +9,13 @@ datasource db {
 }
 
 model User {
-  id        String    @id @default(uuid())
-  email     String    @unique
-  password  String?
-  name      String?
-  picture   String?
-  expenses  Expense[]
+  id                  String    @id @default(uuid())
+  email               String    @unique
+  password            String?
+  name                String?
+  picture             String?
+  onboardingCompleted Boolean   @default(false)
+  expenses            Expense[]
   accounts  Account[]
   loans     Loan[]
   investments Investment[]

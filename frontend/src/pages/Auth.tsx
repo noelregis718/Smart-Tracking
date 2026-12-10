@@ -81,10 +81,10 @@ export const Auth = () => {
                 const response = await api.post(`/auth/google`, { code: tokenResponse.code });
                 
                 if (response.status === 200) {
-                    const { token } = response.data;
+                    const { token, user: userData } = response.data;
                     localStorage.setItem('token', token);
                     // Force a full window refresh to clear all Google popup security context
-                    window.location.href = '/dashboard';
+                    window.location.href = userData?.onboardingCompleted === false ? '/onboarding' : '/dashboard';
                 } else {
                     setError(response.data?.details || 'Google login failed. Please try again.');
                     setLoading(false);
@@ -121,7 +121,7 @@ export const Auth = () => {
             }
 
             if (result.success) {
-                navigate('/dashboard');
+                navigate(result.onboardingCompleted === false ? '/onboarding' : '/dashboard');
             } else {
                 setError(result.error || 'Authentication failed');
             }

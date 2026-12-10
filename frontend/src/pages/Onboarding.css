@@ -1,0 +1,49 @@
+.onboarding-spark-btn {
+  background: linear-gradient(135deg, #1d4ed8 0%, #1132cb 100%);
+  color: #ffffff;
+  padding: 0.68rem 1.75rem;
+  border-radius: 100px;
+  font-weight: 500;
+  font-size: 0.92rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 4px 15px rgba(17, 50, 203, 0.25);
+}
+
+.onboarding-spark-btn::after {
+  content: "";
+  position: absolute;
+  top: -50%;
+  left: -60%;
+  width: 22%;
+  height: 200%;
+  background: linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.32) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: rotate(25deg);
+  transition: all 0.6s ease;
+}
+
+.onboarding-spark-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #1e40af 0%, #0e2ab1 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(17, 50, 203, 0.32);
+}
+
+.onboarding-spark-btn:hover:not(:disabled)::after {
+  left: 120%;
+}
+
+.onboarding-spark-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

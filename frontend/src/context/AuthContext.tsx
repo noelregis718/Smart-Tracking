@@ -6,14 +6,16 @@ interface User {
     email: string;
     name: string;
     picture?: string;
+    onboardingCompleted?: boolean;
 }
 
 interface AuthContextType {
     user: User | null;
     loading: boolean;
     login: (params: { credential?: string; code?: string; redirectUri?: string }) => Promise<boolean>;
-    loginWithEmail: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-    registerWithEmail: (email: string, password: string, name: string) => Promise<{ success: boolean; error?: string }>;
+    loginWithEmail: (email: string, password: string) => Promise<{ success: boolean; error?: string; onboardingCompleted?: boolean }>;
+    registerWithEmail: (email: string, password: string, name: string) => Promise<{ success: boolean; error?: string; onboardingCompleted?: boolean }>;
+    setOnboardingCompleted: (completed: boolean) => void;
     logout: () => void;
     getToken: () => Promise<string | null>;
 }
@@ -54,7 +56,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const { token, user: userData } = response.data;
             localStorage.setItem('token', token);
             setUser(userData);
-            return { success: true };
+            return { success: true, onboardingCompleted: userData?.onboardingCompleted };
         } catch (error: any) {
             console.error('Email login failed:', error);
             return { 
@@ -70,7 +72,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const { token, user: userData } = response.data;
             localStorage.setItem('token', token);
             setUser(userData);
-            return { success: true };
+            return { success: true, onboardingCompleted: userData?.onboardingCompleted };
         } catch (error: any) {
             console.error('Email registration failed:', error);
             return { 
@@ -78,6 +80,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 error: error.response?.data?.error || 'Registration failed. Please try again.' 
             };
         }
+    };
+
+    const setOnboardingCompleted = (completed: boolean) => {
+        setUser((prev) => (prev ? { ...prev, onboardingCompleted: completed } : prev));
     };
 
     const logout = () => {
@@ -121,6 +127,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             login: handleLoginSuccess, 
             loginWithEmail,
             registerWithEmail,
+            setOnboardingCompleted,
             logout, 
             getToken 
         }}>

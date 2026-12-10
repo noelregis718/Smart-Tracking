@@ -3,7 +3,42 @@ import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
+
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret';
+
+/** Resolve whether a user has already finished onboarding (protecting existing accounts with prior data). */
+const resolveOnboardingCompleted = async (user: { id: string; onboardingCompleted?: boolean }) => {
+    if (user.onboardingCompleted) return true;
+
+    const existingRecords = await Promise.all([
+        prisma.account.findFirst({ where: { userId: user.id }, select: { id: true } }),
+        prisma.expense.findFirst({ where: { userId: user.id }, select: { id: true } }),
+        prisma.goal.findFirst({ where: { userId: user.id }, select: { id: true } }),
+        prisma.income.findFirst({ where: { userId: user.id }, select: { id: true } }),
+        prisma.budget.findFirst({ where: { userId: user.id }, select: { id: true } }),
+    ]);
+
+    if (existingRecords.some(Boolean)) {
+        await prisma.user.update({
+            where: { id: user.id },
+            data: { onboardingCompleted: true },
+        });
+        return true;
+    }
+
+    return false;
+};
+
+const serializeUser = (
+    user: { id: string; email: string; name: string | null; picture?: string | null },
+    onboardingCompleted: boolean
+) => ({
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    picture: user.picture ?? null,
+    onboardingCompleted,
+});
 
 export const googleLogin = async (req: Request, res: Response) => {
     const { credential, code, redirectUri } = req.body || {};
@@ -81,6 +116,7 @@ export const googleLogin = async (req: Request, res: Response) => {
         }
 
         // 3. Generate Local JWT
+        const onboardingCompleted = await resolveOnboardingCompleted(user);
         const token = jwt.sign(
             { userId: user.id, email: user.email },
             JWT_SECRET,
@@ -89,13 +125,7 @@ export const googleLogin = async (req: Request, res: Response) => {
 
         res.json({
             token,
-            user: {
-                id: user.id,
-                email: user.email,
-                name: user.name,
-                // @ts-ignore
-                picture: user.picture
-            }
+            user: serializeUser(user, onboardingCompleted)
         });
     } catch (error: any) {
         console.error('Core Auth Error:', error.message);
@@ -124,7 +154,8 @@ export const register = async (req: Request, res: Response) => {
             data: {
                 email,
                 password: hashedPassword,
-                name
+                name,
+                onboardingCompleted: false
             }
         });
 
@@ -136,11 +167,7 @@ export const register = async (req: Request, res: Response) => {
 
         res.status(201).json({
             token,
-            user: {
-                id: user.id,
-                email: user.email,
-                name: user.name
-            }
+            user: serializeUser(user, user.onboardingCompleted)
         });
     } catch (error) {
         console.error('Registration error:', error);
@@ -166,6 +193,7 @@ export const login = async (req: Request, res: Response) => {
             return res.status(401).json({ error: 'Invalid email or password' });
         }
 
+        const onboardingCompleted = await resolveOnboardingCompleted(user);
         const token = jwt.sign(
             { userId: user.id, email: user.email },
             JWT_SECRET,
@@ -174,13 +202,7 @@ export const login = async (req: Request, res: Response) => {
 
         res.json({
             token,
-            user: {
-                id: user.id,
-                email: user.email,
-                name: user.name,
-                // @ts-ignore
-                picture: user.picture
-            }
+            user: serializeUser(user, onboardingCompleted)
         });
     } catch (error) {
         console.error('Login error:', error);
@@ -196,7 +218,8 @@ export const getCurrentUser = async (req: any, res: Response) => {
         if (!user) {
             return res.status(404).json({ error: 'User not found' });
         }
-        res.json(user);
+        const onboardingCompleted = await resolveOnboardingCompleted(user);
+        res.json(serializeUser(user, onboardingCompleted));
     } catch (error) {
         res.status(500).json({ error: 'Internal server error' });
     }

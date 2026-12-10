@@ -12,6 +12,8 @@ interface ModernSelectProps {
     onChange: (val: string) => void;
     placeholder?: string;
     style?: React.CSSProperties;
+    triggerStyle?: React.CSSProperties;
+    menuStyle?: React.CSSProperties;
 }
 
 export const ModernSelect = ({ 
@@ -19,7 +21,9 @@ export const ModernSelect = ({
     options, 
     onChange, 
     placeholder = "Select option",
-    style = {}
+    style = {},
+    triggerStyle = {},
+    menuStyle = {}
 }: ModernSelectProps) => {
     const [isOpen, setIsOpen] = useState(false);
     const selectedOption = options.find(opt => opt.id === value);
@@ -52,14 +56,23 @@ export const ModernSelect = ({
                     justifyContent: 'space-between',
                     transition: 'all 0.2s',
                     borderColor: isOpen ? '#2563eb' : '#e2e8f0',
-                    boxShadow: isOpen ? '0 0 0 3px rgba(37, 99, 235, 0.1)' : 'none'
+                    boxShadow: isOpen ? '0 0 0 3px rgba(37, 99, 235, 0.1)' : 'none',
+                    ...triggerStyle
                 }}
             >
-                <span style={{ fontWeight: selectedOption ? '600' : '400' }}>
+                <span style={{
+                    fontWeight: selectedOption ? '600' : '400',
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap'
+                }}>
                     {selectedOption ? selectedOption.label : placeholder}
                 </span>
                 <ChevronDown size={18} style={{ 
                     color: '#94a3b8', 
+                    flexShrink: 0,
+                    marginLeft: '6px',
                     transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
                     transition: 'transform 0.2s'
                 }} />
@@ -83,7 +96,8 @@ export const ModernSelect = ({
                         zIndex: 2000,
                         maxHeight: '200px',
                         overflowY: 'auto',
-                        padding: '4px'
+                        padding: '4px',
+                        ...menuStyle
                     }}>
                         {options.map(opt => (
                             <div

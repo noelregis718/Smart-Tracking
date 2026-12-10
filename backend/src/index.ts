@@ -15,6 +15,7 @@ import taskRoutes from './routes/task.routes';
 import incomeRoutes from './routes/income.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import externalRoutes from './routes/external.routes';
+import onboardingRoutes from './routes/onboarding.routes';
 
 
 const app = express();
@@ -23,6 +24,8 @@ const PORT = process.env.PORT || 5000;
 // Middleware
 const allowedOrigins = [
   'https://smart-tracking-2kvr.vercel.app',
+  'http://localhost:3001',
+  'http://127.0.0.1:3001',
   'http://localhost:5173',
   'http://localhost:5000'
 ];
@@ -65,6 +68,7 @@ app.use('/api/tasks', taskRoutes);
 app.use('/api/income', incomeRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/external', externalRoutes);
+app.use('/api/onboarding', onboardingRoutes);
 
 
 // Error Handler
