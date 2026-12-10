@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Plus, Trash2, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../lib/api';
+import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 
 interface Loan {
     id: string;
@@ -17,6 +18,9 @@ export const LoanBook = () => {
     const [isIdOpen, setIsIdOpen] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [formData, setFormData] = useState({ name: '', amount: '', total: '' });
+    const [deleteTarget, setDeleteTarget] = useState<Loan | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
 
     const fetchLoans = async () => {
         try {
@@ -49,13 +53,26 @@ export const LoanBook = () => {
         }
     };
 
-    const handleDelete = async (id: string) => {
-        if (!confirm('Are you sure you want to delete this loan?')) return;
+    const handleDelete = (id: string) => {
+        const target = loans.find(l => l.id === id) || null;
+        if (!target) return;
+        setDeleteError(null);
+        setDeleteTarget(target);
+    };
+
+    const confirmDeleteLoan = async () => {
+        if (!deleteTarget) return;
+        setIsDeleting(true);
+        setDeleteError(null);
         try {
-            await api.delete(`/loans/${id}`);
+            await api.delete(`/loans/${deleteTarget.id}`);
             await fetchLoans();
+            setDeleteTarget(null);
         } catch (error) {
             console.error('Delete failed:', error);
+            setDeleteError('Failed to delete loan. Please try again.');
+        } finally {
+            setIsDeleting(false);
         }
     };
     if (loading) return <div style={{ background: 'white', borderRadius: '4px', padding: '1.25rem' }}>Loading loans...</div>;
@@ -198,6 +215,16 @@ export const LoanBook = () => {
                     ))
                 )}
             </div>
+
+            <ConfirmDeleteModal
+                isOpen={Boolean(deleteTarget)}
+                title="Delete Loan"
+                message={`Are you sure you want to delete "${deleteTarget?.name || 'this loan'}"? This action cannot be undone.`}
+                isDeleting={isDeleting}
+                errorMessage={deleteError}
+                onConfirm={confirmDeleteLoan}
+                onCancel={() => setDeleteTarget(null)}
+            />
         </div>
     );
 };
@@ -209,6 +236,9 @@ export const Investments = () => {
     const [isIdOpen, setIsIdOpen] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [formData, setFormData] = useState({ title: '', amount: '', change: '' });
+    const [deleteTarget, setDeleteTarget] = useState<Investment | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
 
     const fetchInvestments = async () => {
         try {
@@ -241,13 +271,26 @@ export const Investments = () => {
         }
     };
 
-    const handleDelete = async (id: string) => {
-        if (!confirm('Are you sure you want to delete this investment?')) return;
+    const handleDelete = (id: string) => {
+        const target = investments.find(i => i.id === id) || null;
+        if (!target) return;
+        setDeleteError(null);
+        setDeleteTarget(target);
+    };
+
+    const confirmDeleteInvestment = async () => {
+        if (!deleteTarget) return;
+        setIsDeleting(true);
+        setDeleteError(null);
         try {
-            await api.delete(`/investments/${id}`);
+            await api.delete(`/investments/${deleteTarget.id}`);
             await fetchInvestments();
+            setDeleteTarget(null);
         } catch (error) {
             console.error('Delete failed:', error);
+            setDeleteError('Failed to delete investment. Please try again.');
+        } finally {
+            setIsDeleting(false);
         }
     };
 
@@ -389,6 +432,16 @@ export const Investments = () => {
                     ))
                 )}
             </div>
+
+            <ConfirmDeleteModal
+                isOpen={Boolean(deleteTarget)}
+                title="Delete Investment"
+                message={`Are you sure you want to delete "${deleteTarget?.title || 'this investment'}"? This action cannot be undone.`}
+                isDeleting={isDeleting}
+                errorMessage={deleteError}
+                onConfirm={confirmDeleteInvestment}
+                onCancel={() => setDeleteTarget(null)}
+            />
         </div>
     );
 };

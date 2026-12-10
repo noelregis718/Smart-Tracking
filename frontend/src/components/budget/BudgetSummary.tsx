@@ -4,6 +4,7 @@ import { SpendingPacing } from './SpendingPacing';
 import { SavingsBoost } from './SavingsBoost';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../lib/api';
+import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 
 interface Budget {
     category: string;
@@ -333,6 +334,9 @@ export const RecurringPayments = () => {
     const [isCategoryOpen, setIsCategoryOpen] = useState(false);
     const [isStatusOpen, setIsStatusOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<RecurringPayment | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<RecurringPayment | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
     const [formData, setFormData] = useState({
         name: '',
         amount: '',
@@ -377,13 +381,24 @@ export const RecurringPayments = () => {
         }
     };
 
-    const handleDelete = async (id: string) => {
-        if (!window.confirm('Are you sure you want to delete this recurring payment?')) return;
+    const handleDelete = (item: RecurringPayment) => {
+        setDeleteError(null);
+        setDeleteTarget(item);
+    };
+
+    const confirmDeleteRecurring = async () => {
+        if (!deleteTarget) return;
+        setIsDeleting(true);
+        setDeleteError(null);
         try {
-            await api.delete(`/recurring/${id}`);
+            await api.delete(`/recurring/${deleteTarget.id}`);
             fetchRecurring();
+            setDeleteTarget(null);
         } catch (error) {
             console.error('Failed to delete recurring payment:', error);
+            setDeleteError('Failed to delete recurring payment. Please try again.');
+        } finally {
+            setIsDeleting(false);
         }
     };
 
@@ -703,7 +718,7 @@ export const RecurringPayments = () => {
                                                             Edit
                                                         </button>
                                                         <button 
-                                                            onClick={() => handleDelete(r.id)} 
+                                                            onClick={() => handleDelete(r)} 
                                                             style={{ border: 'none', background: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '0.75rem', fontWeight: '600' }}
                                                         >
                                                             Delete
@@ -736,6 +751,15 @@ export const RecurringPayments = () => {
                 </div>
             )}
             {/* Due Reminder Modal is handled by the wrapper now */}
+            <ConfirmDeleteModal
+                isOpen={Boolean(deleteTarget)}
+                title="Delete Recurring Payment"
+                message={`Are you sure you want to delete "${deleteTarget?.name || 'this recurring payment'}"? This action cannot be undone.`}
+                isDeleting={isDeleting}
+                errorMessage={deleteError}
+                onConfirm={confirmDeleteRecurring}
+                onCancel={() => setDeleteTarget(null)}
+            />
         </div>
     );
 };

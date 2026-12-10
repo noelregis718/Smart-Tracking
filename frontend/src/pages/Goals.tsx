@@ -4,6 +4,7 @@ import GoalSidebar from '../components/goals/GoalSidebar';
 import GoalTransferModal from '../components/goals/GoalTransferModal';
 import GoalModal from '../components/goals/GoalModal';
 import { GoalTasks } from '../components/goals/GoalTasks';
+import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import api from '../lib/api';
 import { Plus } from 'lucide-react';
 
@@ -31,6 +32,9 @@ export const Goals = () => {
     const [goals, setGoals] = useState<Goal[]>([]);
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [loading, setLoading] = useState(true);
+    const [deleteTargetGoal, setDeleteTargetGoal] = useState<Goal | null>(null);
+    const [isDeletingGoal, setIsDeletingGoal] = useState(false);
+    const [deleteGoalError, setDeleteGoalError] = useState<string | null>(null);
 
     const fetchGoals = async () => {
         try {
@@ -47,17 +51,26 @@ export const Goals = () => {
         }
     };
 
-    const handleDeleteGoal = async (id: string) => {
-        if (!window.confirm('Are you sure you want to delete this goal? This action cannot be undone.')) {
-            return;
-        }
+    const handleDeleteGoal = (id: string) => {
+        const target = goals.find(g => g.id === id) || null;
+        if (!target) return;
+        setDeleteGoalError(null);
+        setDeleteTargetGoal(target);
+    };
 
+    const confirmDeleteGoal = async () => {
+        if (!deleteTargetGoal) return;
+        setIsDeletingGoal(true);
+        setDeleteGoalError(null);
         try {
-            await api.delete(`/goals/${id}`);
+            await api.delete(`/goals/${deleteTargetGoal.id}`);
             fetchGoals();
+            setDeleteTargetGoal(null);
         } catch (error: any) {
             console.error('Failed to delete goal:', error);
-            alert('Failed to delete goal. Please try again.');
+            setDeleteGoalError('Failed to delete goal. Please try again.');
+        } finally {
+            setIsDeletingGoal(false);
         }
     };
 
@@ -177,6 +190,16 @@ export const Goals = () => {
                 onClose={handleCloseGoalModal}
                 onSave={fetchGoals}
                 goal={editingGoal}
+            />
+
+            <ConfirmDeleteModal
+                isOpen={Boolean(deleteTargetGoal)}
+                title="Delete Savings Goal"
+                message={`Are you sure you want to delete "${deleteTargetGoal?.title || 'this goal'}"? This action cannot be undone.`}
+                isDeleting={isDeletingGoal}
+                errorMessage={deleteGoalError}
+                onConfirm={confirmDeleteGoal}
+                onCancel={() => setDeleteTargetGoal(null)}
             />
         </div>
     );

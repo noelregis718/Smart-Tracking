@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { Card } from '../Card';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../lib/api';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
+import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 
 interface Account {
     id: string;
@@ -19,6 +20,27 @@ export const AccountOverview = () => {
     const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
     const [isSaving, setIsSaving] = useState(false);
     const [accFormData, setAccFormData] = useState({ name: '', balance: '' });
+    const [deleteTargetAcc, setDeleteTargetAcc] = useState<Account | null>(null);
+    const [isDeletingAcc, setIsDeletingAcc] = useState(false);
+    const [deleteAccError, setDeleteAccError] = useState<string | null>(null);
+
+    const confirmDeleteAccount = async () => {
+        if (!deleteTargetAcc) return;
+        setIsDeletingAcc(true);
+        setDeleteAccError(null);
+        try {
+            await api.delete(`/accounts/${deleteTargetAcc.id}`);
+            await fetchAccounts();
+            setDeleteTargetAcc(null);
+            setIsViewModalOpen(false);
+            setSelectedAccount(null);
+        } catch (error) {
+            console.error('Failed to delete account:', error);
+            setDeleteAccError('Failed to delete account. Please try again.');
+        } finally {
+            setIsDeletingAcc(false);
+        }
+    };
 
     const fetchAccounts = async () => {
         try {
@@ -193,7 +215,17 @@ export const AccountOverview = () => {
                             </div>
                         </div>
 
-                        <div style={{ padding: '1.25rem 1.5rem', background: '#f8fafc', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'flex-end' }}>
+                        <div style={{ padding: '1.25rem 1.5rem', background: '#f8fafc', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <button
+                                onClick={() => {
+                                    setDeleteAccError(null);
+                                    setDeleteTargetAcc(selectedAccount);
+                                }}
+                                style={{ padding: '0.625rem 1rem', borderRadius: '4px', border: '1px solid #fecaca', background: '#fef2f2', color: '#ef4444', fontSize: '0.875rem', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
+                            >
+                                <Trash2 size={15} />
+                                Delete Account
+                            </button>
                             <button 
                                 onClick={() => setIsViewModalOpen(false)}
                                 style={{ padding: '0.625rem 1.5rem', borderRadius: '4px', border: '1px solid #e2e8f0', background: 'white', color: '#64748b', fontSize: '0.875rem', fontWeight: '600', cursor: 'pointer' }}
@@ -257,6 +289,16 @@ export const AccountOverview = () => {
                     ))
                 )}
             </div>
+
+            <ConfirmDeleteModal
+                isOpen={Boolean(deleteTargetAcc)}
+                title="Delete Account"
+                message={`Are you sure you want to delete account "${deleteTargetAcc?.name || ''}"? This action cannot be undone.`}
+                isDeleting={isDeletingAcc}
+                errorMessage={deleteAccError}
+                onConfirm={confirmDeleteAccount}
+                onCancel={() => setDeleteTargetAcc(null)}
+            />
         </Card>
     );
 };

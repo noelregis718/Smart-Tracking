@@ -33,7 +33,7 @@ const TermsOfUse = () => {
             </nav>
             <header className="terms-header">
                 <h1>Terms of Use</h1>
-                <p className="last-updated">Last updated: March 2026</p>
+                <p className="last-updated">Last updated: December 2026</p>
             </header>
 
             <main className="terms-content">

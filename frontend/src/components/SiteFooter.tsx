@@ -9,7 +9,7 @@ export const SiteFooter = () => {
             socialLinks={[
                 {
                     icon: <Github className="h-5 w-5" />,
-                    href: "https://github.com/noelregis718",
+                    href: "https://github.com/noelregis718/Smart-Tracking",
                     label: "GitHub",
                 },
                 {

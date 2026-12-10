@@ -97,7 +97,6 @@ const About = () => {
                             <img src="/Mantosh Photo - About Page.png" alt="Mantosh Kumar Yadav" className="founder-avatar" />
                         </div>
                         <h3>Mantosh Kumar Yadav</h3>
-                        <p className="founder-role">CEO & Founder</p>
                         <div className="founder-socials">
                             <a href="https://x.com/MantoshKumarya" target="_blank" rel="noopener noreferrer" className="social-link"><XIcon size={18} /></a>
                             <a href="https://www.linkedin.com/in/mantosh-kumar-yadav-b819b8291?utm_source=share_via&utm_content=profile&utm_medium=member_ios" target="_blank" rel="noopener noreferrer" className="social-link"><Linkedin size={18} /></a>
@@ -109,7 +108,6 @@ const About = () => {
                             <img src="/WhatsApp Image 2026-03-04 at 09.19.50 (1).jpeg" alt="Noel Regis" className="founder-avatar" />
                         </div>
                         <h3>Noel Regis</h3>
-                        <p className="founder-role">CTO & Co-Founder</p>
                         <div className="founder-socials">
                             <a href="https://x.com/NoelRegis8" target="_blank" rel="noopener noreferrer" className="social-link"><XIcon size={18} /></a>
                             <a href="https://www.linkedin.com/in/noel-regis-aa07081b1/" target="_blank" rel="noopener noreferrer" className="social-link"><Linkedin size={18} /></a>
@@ -121,7 +119,6 @@ const About = () => {
                             <img src="/Raqib Photo - About Page.jpeg" alt="Md. Raqib Alam" className="founder-avatar" />
                         </div>
                         <h3>Md. Raqib Alam</h3>
-                        <p className="founder-role">CTO & Co-Founder</p>
                         <div className="founder-socials">
                             <a href="https://x.com/Raqib_alam01" target="_blank" rel="noopener noreferrer" className="social-link"><XIcon size={18} /></a>
                             <a href="https://www.linkedin.com/in/md-raqib-alam-722311357?utm_source=share_via&utm_content=profile&utm_medium=member_android" target="_blank" rel="noopener noreferrer" className="social-link"><Linkedin size={18} /></a>

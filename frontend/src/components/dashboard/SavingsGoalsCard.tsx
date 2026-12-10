@@ -2,12 +2,6 @@ import { useState, useEffect } from 'react';
 import { Card } from '../Card';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../lib/api';
-import {
-    RadialBarChart,
-    RadialBar,
-    ResponsiveContainer,
-    PolarAngleAxis
-} from 'recharts';
 
 interface Goal {
     id: string;
@@ -33,19 +27,40 @@ export const SavingsGoalsCard = () => {
         }
     };
 
-    const [isReady, setIsReady] = useState(false);
     useEffect(() => {
         fetchGoals();
-        const timer = setTimeout(() => setIsReady(true), 150);
-        return () => clearTimeout(timer);
     }, []);
 
-    const chartData = goals.map(goal => ({
+    const chartData = goals.slice(0, 6).map(goal => ({
+        id: goal.id,
         name: goal.title,
-        value: Math.min(100, Math.round((goal.currentAmount / goal.targetAmount) * 100)),
-        fill: goal.color,
+        value: goal.targetAmount > 0 ? Math.min(100, Math.round((goal.currentAmount / goal.targetAmount) * 100)) : 0,
+        fill: goal.color || '#2563eb',
         displayAmount: goal.targetAmount
-    })).slice(0, 4); // Keep top 4 for the layout
+    }));
+
+    // Auto-fit concentric semi-circle geometry so arcs never clip regardless of goal count
+    const count = chartData.length;
+    const svgWidth = 320;
+    const cx = svgWidth / 2;
+    const sidePadding = 16;
+    const topPadding = 16;
+    const bottomPadding = 12;
+    const outerEdgeRadius = cx - sidePadding;
+
+    const strokeWidth = count <= 2 ? 14 : count === 3 ? 13 : count === 4 ? 12 : count === 5 ? 10 : 9;
+    const ringGap = count <= 3 ? 10 : count === 4 ? 9 : count === 5 ? 7 : 6;
+    const step = strokeWidth + ringGap;
+
+    const maxCenterRadius = outerEdgeRadius - strokeWidth / 2;
+    const rawMinRadius = maxCenterRadius - Math.max(0, count - 1) * step;
+    const minCenterRadius = count > 1 && rawMinRadius < 42
+        ? 42
+        : rawMinRadius;
+    const effectiveStep = count > 1 ? (maxCenterRadius - minCenterRadius) / (count - 1) : 0;
+
+    const cy = outerEdgeRadius + topPadding;
+    const svgHeight = Math.ceil(cy + strokeWidth / 2 + bottomPadding);
 
     if (loading) return <Card style={{ padding: '1.5rem', background: 'white', minHeight: '300px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>Loading goals...</Card>;
 
@@ -61,41 +76,78 @@ export const SavingsGoalsCard = () => {
                 </div>
             ) : (
                 <>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', minHeight: '180px' }}>
-                        <div style={{ width: '55%', height: '180px', minHeight: '180px' }}>
-                            {isReady && (
-                                <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={100}>
-                                <RadialBarChart
-                                    cx="50%"
-                                    cy="80%"
-                                    innerRadius="50%"
-                                    outerRadius="140%"
-                                    barSize={12}
-                                    data={chartData}
-                                    startAngle={180}
-                                    endAngle={0}
-                                >
-                                    <PolarAngleAxis
-                                        type="number"
-                                        domain={[0, 100]}
-                                        angleAxisId={0}
-                                        tick={false}
-                                    />
-                                    <RadialBar
-                                        background={{ fill: '#f1f5f9' }}
-                                        dataKey="value"
-                                        cornerRadius={10}
-                                    />
-                                </RadialBarChart>
-                            </ResponsiveContainer>
-                            )}
+                    <div style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: '1.25rem',
+                        minHeight: '175px'
+                    }}>
+                        <div style={{
+                            flex: '1.15 1 185px',
+                            minWidth: 0,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                        }}>
+                            <svg
+                                viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+                                style={{ width: '100%', maxWidth: '300px', height: 'auto', display: 'block', overflow: 'visible' }}
+                                preserveAspectRatio="xMidYMid meet"
+                            >
+                                {chartData.map((goal, index) => {
+                                    const r = minCenterRadius + index * effectiveStep;
+                                    const arcLength = Math.PI * r;
+                                    const dashOffset = arcLength * (1 - goal.value / 100);
+                                    const d = `M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`;
+                                    return (
+                                        <g key={goal.id}>
+                                            <path
+                                                d={d}
+                                                fill="none"
+                                                stroke="#f1f5f9"
+                                                strokeWidth={strokeWidth}
+                                                strokeLinecap="round"
+                                            />
+                                            {goal.value > 0 && (
+                                                <path
+                                                    d={d}
+                                                    fill="none"
+                                                    stroke={goal.fill}
+                                                    strokeWidth={strokeWidth}
+                                                    strokeLinecap="round"
+                                                    strokeDasharray={arcLength}
+                                                    strokeDashoffset={dashOffset}
+                                                    style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+                                                />
+                                            )}
+                                        </g>
+                                    );
+                                })}
+                            </svg>
                         </div>
 
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem', width: '45%' }}>
+                        <div style={{
+                            flex: '1 1 155px',
+                            minWidth: 0,
+                            display: 'grid',
+                            gridTemplateColumns: count === 1 ? '1fr' : 'repeat(2, minmax(0, 1fr))',
+                            gap: '1rem 1.25rem'
+                        }}>
                             {chartData.map((goal) => (
-                                <div key={goal.name}>
-                                    <div style={{ fontSize: '0.8125rem', color: '#64748b', marginBottom: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{goal.name}</div>
-                                    <div style={{ fontSize: '0.9375rem', fontWeight: '700', color: '#1e293b' }}>₹{goal.displayAmount.toLocaleString()}</div>
+                                <div key={goal.id} style={{ minWidth: 0 }}>
+                                    <div style={{
+                                        fontSize: '0.8125rem',
+                                        color: '#64748b',
+                                        marginBottom: '2px',
+                                        lineHeight: 1.3,
+                                        overflowWrap: 'anywhere'
+                                    }}>
+                                        {goal.name}
+                                    </div>
+                                    <div style={{ fontSize: '0.9375rem', fontWeight: '700', color: '#1e293b' }}>
+                                        ₹{goal.displayAmount.toLocaleString()}
+                                    </div>
                                 </div>
                             ))}
                         </div>
@@ -103,17 +155,25 @@ export const SavingsGoalsCard = () => {
 
                     <div style={{
                         display: 'grid',
-                        gridTemplateColumns: 'repeat(4, 1fr)',
-                        gap: '0.75rem',
+                        gridTemplateColumns: `repeat(${Math.min(count, 4)}, minmax(0, 1fr))`,
+                        gap: '0.75rem 1rem',
                         marginTop: '1.5rem',
                         paddingTop: '1.25rem',
                         borderTop: '1px solid #f1f5f9'
                     }}>
                         {chartData.map((goal) => (
-                            <div key={goal.name}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '4px' }}>
-                                    <div style={{ width: '6px', height: '6px', borderRadius: '2px', background: goal.fill }}></div>
-                                    <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: '500', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{goal.name}</span>
+                            <div key={goal.id} style={{ minWidth: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
+                                    <div style={{ width: '6px', height: '6px', borderRadius: '2px', background: goal.fill, flexShrink: 0 }}></div>
+                                    <span style={{
+                                        fontSize: '0.75rem',
+                                        color: '#64748b',
+                                        fontWeight: '500',
+                                        lineHeight: 1.25,
+                                        overflowWrap: 'anywhere'
+                                    }}>
+                                        {goal.name}
+                                    </span>
                                 </div>
                                 <div style={{ fontSize: '1rem', fontWeight: '700', color: '#1e293b' }}>{goal.value}%</div>
                             </div>

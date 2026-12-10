@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ChevronDown, Trash2 } from 'lucide-react';
 import api from '../../lib/api';
 import { ModernSelect } from '../ModernSelect';
+import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 
 interface CategoryData {
     name: string;
@@ -45,6 +46,28 @@ export const SpendingByCategory = () => {
 
     const [loans, setLoans] = useState<any[]>([]);
     const [investments, setInvestments] = useState<any[]>([]);
+    const [deleteBudgetCategory, setDeleteBudgetCategory] = useState<string | null>(null);
+    const [isDeletingBudget, setIsDeletingBudget] = useState(false);
+    const [deleteBudgetError, setDeleteBudgetError] = useState<string | null>(null);
+
+    const confirmDeleteBudget = async () => {
+        if (!deleteBudgetCategory) return;
+        setIsDeletingBudget(true);
+        setDeleteBudgetError(null);
+        try {
+            await api.delete('/budgets', { data: { category: deleteBudgetCategory } });
+            const next = { ...bulkBudgets };
+            delete next[deleteBudgetCategory];
+            setBulkBudgets(next);
+            await fetchData();
+            setDeleteBudgetCategory(null);
+        } catch (error) {
+            console.error('Failed to delete budget:', error);
+            setDeleteBudgetError('Failed to delete category budget. Please try again.');
+        } finally {
+            setIsDeletingBudget(false);
+        }
+    };
 
     const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -162,11 +185,16 @@ export const SpendingByCategory = () => {
         return data.sort((a, b) => b.value - a.value);
     }, [filteredExpenses, budgets, recurring, loans, investments, timeRange]);
 
-    const filteredChartData = useMemo(() => {
-        if (!selectedCategory) return spendingData.filter(d => d.value > 0);
-        const match = spendingData.find(d => d.name === selectedCategory);
-        return match ? [match] : [];
+    const chartData = useMemo(() => {
+        return spendingData.filter(d => d.value > 0);
+    }, [spendingData]);
+
+    const selectedItem = useMemo(() => {
+        if (!selectedCategory) return null;
+        return spendingData.find(d => d.name === selectedCategory) || null;
     }, [spendingData, selectedCategory]);
+
+    const centerData = hoveredData || selectedItem;
 
     const { totalSpent, totalBudget } = useMemo(() => {
         const spent = spendingData.reduce((acc, curr) => acc + curr.value, 0);
@@ -372,29 +400,34 @@ export const SpendingByCategory = () => {
                         <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={100}>
                         <PieChart>
                                 <Pie
-                                    data={filteredChartData}
+                                    data={chartData}
                                     cx="50%"
                                     cy="50%"
                                     innerRadius={85}
                                     outerRadius={110}
-                                    paddingAngle={selectedCategory ? 0 : 2}
+                                    paddingAngle={2}
                                     dataKey="value"
                                     nameKey="name"
                                     stroke="none"
-                                    onMouseEnter={(_, index) => setHoveredData(filteredChartData[index])}
+                                    onMouseEnter={(_, index) => setHoveredData(chartData[index])}
                                     onMouseLeave={() => setHoveredData(null)}
                                 >
-                                    {filteredChartData.map((entry, index) => (
-                                        <Cell 
-                                            key={`cell-${index}`} 
-                                            fill={entry.color} 
-                                            style={{ 
-                                                filter: (hoveredData && hoveredData.name === entry.name) ? 'brightness(1.1)' : 'none',
-                                                cursor: 'pointer',
-                                                transition: 'all 0.2s'
-                                            }}
-                                        />
-                                    ))}
+                                    {chartData.map((entry, index) => {
+                                        const isDimmed = Boolean(selectedCategory && entry.name !== selectedCategory);
+                                        return (
+                                            <Cell 
+                                                key={`cell-${index}`} 
+                                                fill={entry.color}
+                                                fillOpacity={isDimmed ? 0.16 : 1}
+                                                onClick={() => setSelectedCategory(selectedCategory === entry.name ? null : entry.name)}
+                                                style={{ 
+                                                    filter: (hoveredData && hoveredData.name === entry.name) ? 'brightness(1.1)' : 'none',
+                                                    cursor: 'pointer',
+                                                    transition: 'all 0.2s'
+                                                }}
+                                            />
+                                        );
+                                    })}
                                 </Pie>
                                 <Tooltip content={() => null} />
                         </PieChart>
@@ -405,14 +438,21 @@ export const SpendingByCategory = () => {
                         top: '50%',
                         left: '50%',
                         transform: 'translate(-50%, -50%)',
-                        textAlign: 'center'
+                        textAlign: 'center',
+                        pointerEvents: 'none',
+                        maxWidth: '140px'
                     }}>
-                        <div style={{ fontSize: '0.8rem', color: hoveredData ? hoveredData.color : '#64748b', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.05em', transition: 'all 0.2s' }}>
-                            {hoveredData ? hoveredData.name : 'Total Spent'}
+                        <div style={{ fontSize: '0.78rem', color: centerData ? centerData.color : '#64748b', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.05em', transition: 'all 0.2s' }}>
+                            {centerData ? centerData.name : 'Total Spent'}
                         </div>
                         <div style={{ fontSize: '1.5rem', fontWeight: '800', color: '#1e293b', transition: 'all 0.2s' }}>
-                            ₹{(hoveredData ? hoveredData.value : totalSpent).toLocaleString()}
+                            ₹{(centerData ? centerData.value : totalSpent).toLocaleString()}
                         </div>
+                        {centerData && (
+                            <div style={{ fontSize: '0.75rem', fontWeight: '600', color: '#64748b', marginTop: '2px' }}>
+                                {centerData.totalPercentage} of total
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -539,15 +579,18 @@ export const SpendingByCategory = () => {
                                                 />
                                                 <button 
                                                     onClick={() => {
-                                                        const next = { ...bulkBudgets };
-                                                        delete next[catName];
-                                                        setBulkBudgets(next);
                                                         const existing = budgets.find(b => normalizeCategory(b.category) === catName);
                                                         if (existing) {
-                                                            api.delete('/budgets', { data: { category: catName } }).catch(console.error);
+                                                            setDeleteBudgetError(null);
+                                                            setDeleteBudgetCategory(catName);
+                                                        } else {
+                                                            const next = { ...bulkBudgets };
+                                                            delete next[catName];
+                                                            setBulkBudgets(next);
                                                         }
                                                     }}
                                                     style={{ border: 'none', background: 'none', color: '#94a3b8', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                                    title="Remove Budget Category"
                                                 >
                                                     <Trash2 size={16} />
                                                 </button>
@@ -598,6 +641,16 @@ export const SpendingByCategory = () => {
                     </div>
                 </div>
             )}
+
+            <ConfirmDeleteModal
+                isOpen={Boolean(deleteBudgetCategory)}
+                title="Delete Category Budget"
+                message={`Are you sure you want to delete the monthly budget for "${deleteBudgetCategory || ''}"?`}
+                isDeleting={isDeletingBudget}
+                errorMessage={deleteBudgetError}
+                onConfirm={confirmDeleteBudget}
+                onCancel={() => setDeleteBudgetCategory(null)}
+            />
         </div>
     );
 };

@@ -5,6 +5,7 @@ import api from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { ModernSelect } from '../ModernSelect';
 import { DatePicker } from '../DatePicker';
+import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 
 interface Income {
     id: string;
@@ -123,12 +124,24 @@ const IncomeSources: React.FC = () => {
         setIsEditing(true);
     };
 
+    const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
+
     const handleDelete = async (id: string) => {
+        setIsDeleting(true);
+        setDeleteError(null);
         try {
             await api.delete(`/income/${id}`);
             fetchIncomes();
+            setDeleteTargetId(null);
+            setIsEditing(false);
+            resetForm();
         } catch (error) {
             console.error('Failed to delete income:', error);
+            setDeleteError('Failed to delete income source. Please try again.');
+        } finally {
+            setIsDeleting(false);
         }
     };
 
@@ -256,10 +269,9 @@ const IncomeSources: React.FC = () => {
                                     <button 
                                         type="button"
                                         onClick={() => {
-                                            if (window.confirm('Are you sure you want to delete this income source?')) {
-                                                handleDelete(editingId!);
-                                                setIsEditing(false);
-                                                resetForm();
+                                            if (editingId) {
+                                                setDeleteError(null);
+                                                setDeleteTargetId(editingId);
                                             }
                                         }}
                                         style={{ border: 'none', background: 'none', color: '#ef4444', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
@@ -360,6 +372,16 @@ const IncomeSources: React.FC = () => {
                     </div>
                 </div>
             )}
+
+            <ConfirmDeleteModal
+                isOpen={Boolean(deleteTargetId)}
+                title="Delete Income Source"
+                message={`Are you sure you want to delete "${title || 'this income source'}"? This action cannot be undone.`}
+                isDeleting={isDeleting}
+                errorMessage={deleteError}
+                onConfirm={() => deleteTargetId ? handleDelete(deleteTargetId) : Promise.resolve()}
+                onCancel={() => setDeleteTargetId(null)}
+            />
         </AnalyticsCard>
     );
 };

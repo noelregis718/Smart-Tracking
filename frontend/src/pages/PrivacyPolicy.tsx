@@ -34,7 +34,7 @@ const PrivacyPolicy = () => {
 
             <header className="privacy-header">
                 <h1>Privacy policy</h1>
-                <p className="last-updated">Last updated: March 2026</p>
+                <p className="last-updated">Last updated: December 2026</p>
             </header>
 
             <main className="privacy-content">

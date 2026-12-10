@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, CheckCircle, Circle, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../lib/api';
+import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 
 interface Task {
     id: string;
@@ -21,6 +22,9 @@ export const GoalTasks: React.FC<GoalTasksProps> = ({ goalId, title = "Goal Task
     const [loading, setLoading] = useState(true);
     const [newTaskTitle, setNewTaskTitle] = useState('');
     const [isAdding, setIsAdding] = useState(false);
+    const [deleteTargetTask, setDeleteTargetTask] = useState<Task | null>(null);
+    const [isDeletingTask, setIsDeletingTask] = useState(false);
+    const [deleteTaskError, setDeleteTaskError] = useState<string | null>(null);
 
     const fetchTasks = async () => {
         try {
@@ -69,12 +73,26 @@ export const GoalTasks: React.FC<GoalTasksProps> = ({ goalId, title = "Goal Task
         }
     };
 
-    const handleDeleteTask = async (id: string) => {
+    const handleDeleteTask = (id: string) => {
+        const target = tasks.find(t => t.id === id) || null;
+        if (!target) return;
+        setDeleteTaskError(null);
+        setDeleteTargetTask(target);
+    };
+
+    const confirmDeleteTask = async () => {
+        if (!deleteTargetTask) return;
+        setIsDeletingTask(true);
+        setDeleteTaskError(null);
         try {
-            await api.delete(`/tasks/${id}`);
-            setTasks(tasks.filter(t => t.id !== id));
+            await api.delete(`/tasks/${deleteTargetTask.id}`);
+            setTasks(tasks.filter(t => t.id !== deleteTargetTask.id));
+            setDeleteTargetTask(null);
         } catch (error) {
             console.error('Failed to delete task:', error);
+            setDeleteTaskError('Failed to delete task. Please try again.');
+        } finally {
+            setIsDeletingTask(false);
         }
     };
 
@@ -172,6 +190,16 @@ export const GoalTasks: React.FC<GoalTasksProps> = ({ goalId, title = "Goal Task
                     ))
                 )}
             </div>
+
+            <ConfirmDeleteModal
+                isOpen={Boolean(deleteTargetTask)}
+                title="Delete Task"
+                message={`Are you sure you want to delete "${deleteTargetTask?.title || 'this task'}"?`}
+                isDeleting={isDeletingTask}
+                errorMessage={deleteTaskError}
+                onConfirm={confirmDeleteTask}
+                onCancel={() => setDeleteTargetTask(null)}
+            />
         </div>
     );
 };

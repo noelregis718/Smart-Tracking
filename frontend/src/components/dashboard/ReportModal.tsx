@@ -1,20 +1,83 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Calendar, Download, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../lib/api';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { ModernSelect } from '../ModernSelect';
+
+const REPORT_PERIOD_OPTIONS = [
+    { id: 'this_month', label: 'This Month' },
+    { id: 'last_3_months', label: 'Last 3 Months' },
+    { id: 'this_financial_year', label: 'This Financial Year' },
+    { id: 'this_year', label: 'This Year' },
+    { id: 'last_2_years', label: 'Last 2 Years' },
+];
+
+const formatLocalYMD = (d: Date) => {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+};
+
+const getPresetDateRange = (preset: string): { start: string; end: string } => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = now.getMonth();
+
+    switch (preset) {
+        case 'last_3_months':
+            return {
+                start: formatLocalYMD(new Date(y, m - 2, 1)),
+                end: formatLocalYMD(new Date(y, m + 1, 0)),
+            };
+        case 'this_financial_year': {
+            const fyStartYear = m >= 3 ? y : y - 1;
+            return {
+                start: formatLocalYMD(new Date(fyStartYear, 3, 1)),
+                end: formatLocalYMD(new Date(fyStartYear + 1, 2, 31)),
+            };
+        }
+        case 'this_year':
+            return {
+                start: formatLocalYMD(new Date(y, 0, 1)),
+                end: formatLocalYMD(new Date(y, 11, 31)),
+            };
+        case 'last_2_years':
+            return {
+                start: formatLocalYMD(new Date(y - 2, m, now.getDate())),
+                end: formatLocalYMD(now),
+            };
+        case 'this_month':
+        default:
+            return {
+                start: formatLocalYMD(new Date(y, m, 1)),
+                end: formatLocalYMD(new Date(y, m + 1, 0)),
+            };
+    }
+};
 
 interface ReportModalProps {
     isOpen: boolean;
     onClose: () => void;
 }
 
-const CATEGORIES = [
-    'Bank Fees', 'Entertainment', 'Food And Drink', 'General Merchandise',
-    'General Services', 'Income', 'Loan Payments', 'Medical',
-    'Rent And Utilities', 'Transfer In', 'Transfer Out', 'Transportation'
+const DEFAULT_CATEGORIES = [
+    'Food & Dining', 'Shopping', 'Transportation', 'Bills & Utilities',
+    'Entertainment', 'Health & Fitness', 'Travel', 'Education',
+    'Personal Care', 'Debt Repayment', 'Others'
 ];
+
+const normalizeCategory = (cat: string) => {
+    const c = (cat || '').trim();
+    if (!c) return 'Others';
+    if (c === 'Bills' || c === 'Utilities' || c === 'Bills & Utilities' || c === 'Rent And Utilities') return 'Bills & Utilities';
+    if (c === 'Other' || c === 'Others' || c === 'General Merchandise' || c === 'General Services') return 'Others';
+    if (c === 'Health' || c === 'Health & Fitness' || c === 'Medical') return 'Health & Fitness';
+    if (c === 'Food And Drink' || c === 'Food & Dining') return 'Food & Dining';
+    return c;
+};
 
 interface DatePickerProps {
     value: string;
@@ -231,28 +294,65 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => 
     // These states are currently unused in the report generation logic
     // const [stats, setStats] = useState<any[]>([]);
     // const [loading, setLoading] = useState(false);
+    const [reportPeriod, setReportPeriod] = useState('this_month');
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
-    const [selectedCategories, setSelectedCategories] = useState<string[]>(CATEGORIES);
+    const [availableCategories, setAvailableCategories] = useState<string[]>(DEFAULT_CATEGORIES);
+    const [selectedCategories, setSelectedCategories] = useState<string[]>(DEFAULT_CATEGORIES);
     const [isCategoryOpen, setIsCategoryOpen] = useState(false);
     const [isGenerating, setIsGenerating] = useState(false);
     const [isComplete, setIsComplete] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const categoryDropdownRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!isCategoryOpen) return;
+        const handleClickOutside = (event: MouseEvent) => {
+            if (categoryDropdownRef.current && !categoryDropdownRef.current.contains(event.target as Node)) {
+                setIsCategoryOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [isCategoryOpen]);
 
     useEffect(() => {
         if (isOpen) {
-            const now = new Date();
-            const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-            const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
-            setStartDate(firstDay);
-            setEndDate(lastDay);
-            setSelectedCategories(CATEGORIES);
+            const { start, end } = getPresetDateRange('this_month');
+            setReportPeriod('this_month');
+            setStartDate(start);
+            setEndDate(end);
+            setAvailableCategories(DEFAULT_CATEGORIES);
+            setSelectedCategories(DEFAULT_CATEGORIES);
             setIsComplete(false);
             setIsGenerating(false);
             setIsCategoryOpen(false);
             setErrorMessage(null);
+
+            Promise.all([api.get('/expenses'), api.get('/budgets')])
+                .then(([expRes, budRes]) => {
+                    const discovered = [
+                        ...((expRes.data || []) as any[]).map(e => normalizeCategory(e.category)),
+                        ...((budRes.data || []) as any[]).map(b => normalizeCategory(b.category)),
+                    ].filter(c => c && c !== 'Income' && c !== 'Investments');
+                    const merged = Array.from(new Set([...DEFAULT_CATEGORIES, ...discovered]));
+                    setAvailableCategories(merged);
+                    setSelectedCategories(prev =>
+                        prev.length === DEFAULT_CATEGORIES.length ? merged : prev
+                    );
+                })
+                .catch(() => {
+                    // Keep defaults on transient fetch failure
+                });
         }
     }, [isOpen]);
+
+    const handlePeriodChange = (preset: string) => {
+        setReportPeriod(preset);
+        const { start, end } = getPresetDateRange(preset);
+        setStartDate(start);
+        setEndDate(end);
+    };
 
     if (!isOpen) return null;
 
@@ -263,6 +363,11 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => 
     };
 
     const generatePDF = async () => {
+        if (selectedCategories.length === 0) {
+            setErrorMessage('Please select at least one category to generate the report.');
+            return;
+        }
+
         setErrorMessage(null);
         setIsGenerating(true);
         console.log('Initiating Precise PDF Report Generation...');
@@ -296,12 +401,15 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => 
             const start = new Date(startDate);
             const end = new Date(endDate);
             end.setHours(23, 59, 59, 999);
+            const allCategoriesSelected = selectedCategories.length === availableCategories.length;
 
             // Filtering & Sorting
             const allSortedExpenses = expensesRaw.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
             const filteredExpenses = allSortedExpenses.filter(e => {
                 const d = new Date(e.date);
-                return d >= start && d <= end && selectedCategories.includes(e.category);
+                const inRange = d >= start && d <= end;
+                if (!inRange) return false;
+                return allCategoriesSelected ? true : selectedCategories.includes(normalizeCategory(e.category));
             });
 
             const filteredIncome = incomeRaw.filter(inc => {
@@ -316,195 +424,290 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => 
             ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
             const recentActivityHighlight = allActivity.slice(0, 5);
-            const totalTransactionsAmount = filteredExpenses.reduce((sum: number, e: any) => sum + Number(e.amount), 0);
-            const totalIncomeAmount = filteredIncome.reduce((sum: number, i: any) => sum + Number(i.amount), 0);
+            const totalTransactionsAmount = filteredExpenses.reduce((sum: number, e: any) => sum + Number(e.amount || 0), 0);
+            const totalIncomeAmount = filteredIncome.reduce((sum: number, i: any) => sum + Number(i.amount || 0), 0);
             
             const daysInPeriod = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
             const dailyBurnRate = totalTransactionsAmount / daysInPeriod;
             const netCashflow = totalIncomeAmount - totalTransactionsAmount;
             const dailyNetCashflow = netCashflow / daysInPeriod;
 
-            const categorySpending = CATEGORIES.map(cat => {
-                const spent = filteredExpenses.filter(e => e.category === cat).reduce((sum: number, e: any) => sum + Number(e.amount), 0);
-                const budget = budgets.find(b => b.category === cat)?.limit || 0;
-                return { cat, spent, budget };
-            }).filter(item => item.spent > 0 || item.budget > 0);
+            const categoriesToSummarize = allCategoriesSelected
+                ? Array.from(new Set([
+                    ...availableCategories,
+                    ...budgets.map((b: any) => normalizeCategory(b.category)).filter(Boolean),
+                    ...filteredExpenses.map((e: any) => normalizeCategory(e.category)).filter(Boolean)
+                ]))
+                : selectedCategories;
+
+            const categorySummaryRows = categoriesToSummarize.map(cat => {
+                const catExpenses = filteredExpenses.filter(e => normalizeCategory(e.category) === cat);
+                const spent = catExpenses.reduce((sum: number, e: any) => sum + Number(e.amount || 0), 0);
+                const budget = Number(budgets.find(b => normalizeCategory(b.category) === cat)?.limit || 0);
+                return { cat, spent, budget, count: catExpenses.length };
+            });
+
+            const categorySpending = allCategoriesSelected
+                ? categorySummaryRows.filter(item => item.spent > 0 || item.budget > 0)
+                : categorySummaryRows;
+
+            const emptySelectedCategories = !allCategoriesSelected
+                ? categorySummaryRows.filter(item => item.count === 0).map(item => item.cat)
+                : [];
 
             const doc = new jsPDF();
             const primaryColor = [37, 99, 235] as [number, number, number];
 
-            // PAGE 1: EXECUTIVE SUMMARY
+            // Header Banner
+            const categoryLabel = allCategoriesSelected
+                ? 'All Categories'
+                : selectedCategories.join(', ');
+            const categoryLines = doc.splitTextToSize(`Categories: ${categoryLabel}`, 182);
+            const bannerHeight = Math.max(44, 38 + categoryLines.length * 4.5);
+
             doc.setFillColor(248, 250, 252);
-            doc.rect(0, 0, 210, 40, 'F');
+            doc.rect(0, 0, 210, bannerHeight, 'F');
             doc.setFontSize(22);
             doc.setTextColor(30, 41, 59);
             doc.setFont('helvetica', 'bold');
-            doc.text('Advanced Financial Audit', 14, 22);
+            doc.text('Advanced Financial Audit', 14, 20);
             
             doc.setFontSize(10);
             doc.setTextColor(100, 116, 139);
-            doc.text(`Generated for: ${user?.name || 'User'}`, 14, 30);
-            doc.text(`Period: ${start.toLocaleDateString()} - ${end.toLocaleDateString()}`, 14, 35);
+            doc.setFont('helvetica', 'normal');
+            doc.text(`Generated for: ${user?.name || 'User'}`, 14, 27);
+            doc.text(`Period: ${start.toLocaleDateString()} - ${end.toLocaleDateString()}`, 14, 32);
+            doc.text(categoryLines, 14, 37);
 
-            doc.setFontSize(14);
-            doc.setTextColor(30, 41, 59);
-            doc.text('Financial Overview', 14, 55);
+            const totalBalance = accounts.reduce((sum: number, a: any) => sum + Number(a.balance || 0), 0);
+            const totalInvestments = investments.reduce((sum: number, i: any) => sum + Number(i.amount || 0), 0);
+            const totalLoans = loans.reduce((sum: number, l: any) => sum + Number(l.total || 0), 0);
+            const paidLoans = loans.reduce((sum: number, l: any) => sum + Number(l.amount || 0), 0);
 
-            const totalBalance = accounts.reduce((sum: number, a: any) => sum + Number(a.balance), 0);
-            const totalInvestments = investments.reduce((sum: number, i: any) => sum + Number(i.amount), 0);
-            const totalLoans = loans.reduce((sum: number, l: any) => sum + Number(l.total), 0);
-            const paidLoans = loans.reduce((sum: number, l: any) => sum + Number(l.amount), 0);
+            // Sequential section renderer: skips empty sections and flows continuously without forced page breaks
+            let currentY = bannerHeight + 14;
+            const PAGE_BOTTOM_LIMIT = 248;
 
-            autoTable(doc, {
-                startY: 60,
-                head: [['Financial KPI', 'Value (INR)', 'Metric Type']],
-                body: [
-                    ['Total Period Income', totalIncomeAmount.toLocaleString(), 'Revenue'],
-                    ['Total Period Expenses', totalTransactionsAmount.toLocaleString(), 'Expense'],
-                    ['Net Period Cashflow', netCashflow.toLocaleString(), netCashflow >= 0 ? 'Surplus' : 'Deficit'],
-                    ['Daily Burn Rate (Avg)', dailyBurnRate.toFixed(2), 'Velocity'],
-                    ['Net Daily Cashflow', dailyNetCashflow.toFixed(2), 'Velocity'],
-                    ['Liquid Net Worth', (totalBalance + totalInvestments - (totalLoans - paidLoans)).toLocaleString(), 'Position']
-                ],
-                theme: 'striped',
-                headStyles: { fillColor: primaryColor }
+            const renderSection = ({
+                title,
+                head,
+                body,
+                headColor,
+                theme = 'striped',
+                styles
+            }: {
+                title: string;
+                head: string[][];
+                body: (string | number)[][];
+                headColor: [number, number, number];
+                theme?: 'striped' | 'grid' | 'plain';
+                styles?: Record<string, any>;
+            }) => {
+                if (!body || body.length === 0) return;
+
+                if (currentY > PAGE_BOTTOM_LIMIT) {
+                    doc.addPage();
+                    currentY = 20;
+                }
+
+                doc.setFontSize(14);
+                doc.setTextColor(30, 41, 59);
+                doc.setFont('helvetica', 'bold');
+                doc.text(title, 14, currentY);
+
+                autoTable(doc, {
+                    startY: currentY + 5,
+                    head,
+                    body,
+                    theme,
+                    headStyles: { fillColor: headColor },
+                    margin: { top: 20, bottom: 18 },
+                    ...(styles ? { styles } : {})
+                });
+
+                currentY = ((doc as any).lastAutoTable?.finalY ?? currentY + 20) + 12;
+            };
+
+            // 1. Overview Section
+            if (allCategoriesSelected) {
+                renderSection({
+                    title: 'Financial Overview',
+                    head: [['Financial KPI', 'Value (INR)', 'Metric Type']],
+                    body: [
+                        ['Total Period Income', totalIncomeAmount.toLocaleString(), 'Revenue'],
+                        ['Total Period Expenses', totalTransactionsAmount.toLocaleString(), 'Expense'],
+                        ['Net Period Cashflow', netCashflow.toLocaleString(), netCashflow >= 0 ? 'Surplus' : 'Deficit'],
+                        ['Daily Burn Rate (Avg)', dailyBurnRate.toFixed(2), 'Velocity'],
+                        ['Net Daily Cashflow', dailyNetCashflow.toFixed(2), 'Velocity'],
+                        ['Liquid Net Worth', (totalBalance + totalInvestments - (totalLoans - paidLoans)).toLocaleString(), 'Position']
+                    ],
+                    headColor: primaryColor
+                });
+
+                // 2. Recent Financial Activity (Combined)
+                renderSection({
+                    title: 'Recent Financial Activity (Combined)',
+                    head: [['Date', 'Title', 'Type', 'Amount (INR)']],
+                    body: recentActivityHighlight.map((e: any) => [
+                        new Date(e.date).toLocaleDateString(),
+                        e.title,
+                        e.type,
+                        `${e.type === 'Income' ? '+' : '-'}${Number(e.amount || 0).toLocaleString()}`
+                    ]),
+                    headColor: [51, 65, 85],
+                    theme: 'grid'
+                });
+            } else {
+                renderSection({
+                    title: 'Selected Categories Overview',
+                    head: [['Metric', 'Value', 'Scope']],
+                    body: [
+                        ['Selected Categories Count', selectedCategories.length.toString(), 'Filter'],
+                        ['Matching Transactions', filteredExpenses.length.toString(), 'Activity'],
+                        ['Total Selected Expenses', `INR ${totalTransactionsAmount.toLocaleString()}`, 'Expense'],
+                        ['Daily Burn Rate (Avg)', `INR ${dailyBurnRate.toFixed(2)}`, 'Velocity']
+                    ],
+                    headColor: primaryColor
+                });
+            }
+
+            // 3. Budget Compliance / Selected Category Breakdown
+            renderSection({
+                title: allCategoriesSelected ? 'Budget Compliance Status' : 'Selected Category Expense Status',
+                head: allCategoriesSelected
+                    ? [['Category', 'Spent', 'Planned Limit', 'Variance']]
+                    : [['Selected Category', 'Spent (INR)', 'Planned Limit', 'Status']],
+                body: categorySpending.map(item => {
+                    if (allCategoriesSelected) {
+                        return [
+                            item.cat,
+                            item.spent.toLocaleString(),
+                            item.budget.toLocaleString(),
+                            item.budget > 0 ? `${((item.spent / item.budget) * 100).toFixed(1)}%` : 'N/A'
+                        ];
+                    }
+                    const statusText = item.count === 0
+                        ? "This category doesn't have any expenses in this period"
+                        : item.budget > 0
+                            ? `${((item.spent / item.budget) * 100).toFixed(1)}% of budget (${item.count} txn)`
+                            : `${item.count} expense(s) recorded`;
+                    return [
+                        item.cat,
+                        item.spent.toLocaleString(),
+                        item.budget > 0 ? item.budget.toLocaleString() : 'N/A',
+                        statusText
+                    ];
+                }),
+                headColor: [71, 85, 105]
             });
 
-            // PAGE 1 Highlight: RECENT ACTIVITY
-            const recentY = (doc as any).lastAutoTable.finalY + 15;
-            doc.setFontSize(14);
-            doc.text('Recent Financial Activity (Combined)', 14, recentY);
-            autoTable(doc, {
-                startY: recentY + 5,
-                head: [['Date', 'Title', 'Type', 'Amount (INR)']],
-                body: recentActivityHighlight.map((e: any) => [
-                    new Date(e.date).toLocaleDateString(),
-                    e.title,
-                    e.type,
-                    `${e.type === 'Income' ? '+' : '-'}${e.amount.toLocaleString()}`
-                ]),
-                theme: 'grid',
-                headStyles: { fillColor: [51, 65, 85] as [number, number, number] }
-            });
+            if (allCategoriesSelected) {
+                // 4. Account Details
+                renderSection({
+                    title: 'Account & Investment Details',
+                    head: [['Account Name', 'Type', 'Current Balance (INR)']],
+                    body: accounts.map(a => [a.name, 'Liquid', Number(a.balance || 0).toLocaleString()]),
+                    headColor: [16, 185, 129]
+                });
 
-            // Budget Analysis
-            const catY = (doc as any).lastAutoTable.finalY + 15;
-            if (catY > 230) doc.addPage();
-            doc.text('Budget Compliance Status', 14, catY > 230 ? 20 : catY);
-            autoTable(doc, {
-                startY: catY > 230 ? 25 : catY + 5,
-                head: [['Category', 'Spent', 'Planned Limit', 'Variance']],
-                body: categorySpending.map(item => [
-                    item.cat,
-                    item.spent.toLocaleString(),
-                    item.budget.toLocaleString(),
-                    item.budget > 0 ? `${((item.spent / item.budget) * 100).toFixed(1)}%` : 'N/A'
-                ]),
-                theme: 'striped',
-                headStyles: { fillColor: [71, 85, 105] as [number, number, number] }
-            });
+                // 5. Investment Portfolio
+                renderSection({
+                    title: 'Investment Portfolio Asset List',
+                    head: [['Asset', 'Asset Change (%)', 'Market Valuation (INR)']],
+                    body: investments.map(i => {
+                        const chg = Number(i.change || 0);
+                        return [i.title, `${chg >= 0 ? '+' : ''}${chg}%`, Number(i.amount || 0).toLocaleString()];
+                    }),
+                    headColor: [99, 102, 241],
+                    theme: 'grid'
+                });
 
-            // PAGE 2: ASSET & LIABILITY DETAIL
-            doc.addPage();
-            doc.setFontSize(14);
-            doc.text('Account & Investment Details', 14, 20);
-            
-            autoTable(doc, {
-                startY: 25,
-                head: [['Account Name', 'Type', 'Current Balance (INR)']],
-                body: accounts.map(a => [a.name, 'Liquid', a.balance.toLocaleString()]),
-                theme: 'striped',
-                headStyles: { fillColor: [16, 185, 129] as [number, number, number] }
-            });
+                // 6. Loan Breakdown
+                renderSection({
+                    title: 'Loan Breakdown & Exposure',
+                    head: [['Lender/Loan Name', 'Paid Amount', 'Total Liability', 'Remaining']],
+                    body: loans.map(l => {
+                        const paid = Number(l.amount || 0);
+                        const total = Number(l.total || 0);
+                        return [l.name, paid.toLocaleString(), total.toLocaleString(), (total - paid).toLocaleString()];
+                    }),
+                    headColor: [239, 68, 68]
+                });
 
-            const invY = (doc as any).lastAutoTable.finalY + 12;
-            doc.text('Investment Portfolio Asset List', 14, invY);
-            autoTable(doc, {
-                startY: invY + 5,
-                head: [['Asset', 'Asset Change (%)', 'Market Valuation (INR)']],
-                body: investments.map(i => [i.title, `${i.change >= 0 ? '+' : ''}${i.change}%`, i.amount.toLocaleString()]),
-                theme: 'grid',
-                headStyles: { fillColor: [99, 102, 241] as [number, number, number] }
-            });
+                // 7. Savings Goals
+                renderSection({
+                    title: 'Savings Goals & Commitments',
+                    head: [['Financial Goal', 'Target (INR)', 'Current (INR)', 'Progress (%)']],
+                    body: goals.map(g => {
+                        const target = Number(g.targetAmount || 0);
+                        const current = Number(g.currentAmount || 0);
+                        const pct = target > 0 ? `${((current / target) * 100).toFixed(1)}%` : '0.0%';
+                        return [g.title, target.toLocaleString(), current.toLocaleString(), pct];
+                    }),
+                    headColor: [6, 182, 212]
+                });
 
-            const loanY = (doc as any).lastAutoTable.finalY + 12;
-            doc.text('Loan Breakdown & Exposure', 14, loanY);
-            autoTable(doc, {
-                startY: loanY + 5,
-                head: [['Lender/Loan Name', 'Paid Amount', 'Total Liability', 'Remaining']],
-                body: loans.map(l => [
-                    l.name, 
-                    l.amount.toLocaleString(), 
-                    l.total.toLocaleString(), 
-                    (l.total - l.amount).toLocaleString()
-                ]),
-                theme: 'striped',
-                headStyles: { fillColor: [239, 68, 68] as [number, number, number] }
-            });
+                // 8. Recurring Commitments
+                renderSection({
+                    title: 'Recurring Payment Commitments',
+                    head: [['Subscription', 'Cycle Day', 'Status', 'Current Amount (INR)']],
+                    body: recurring.map(r => [r.name, `Day ${r.billingDay}`, r.status, Number(r.amount || 0).toLocaleString()]),
+                    headColor: [245, 158, 11],
+                    theme: 'grid'
+                });
 
-            // PAGE 3: COMPLIANCE & GOALS
-            doc.addPage();
-            doc.setFontSize(14);
-            doc.text('Savings Goals & Commitments', 14, 20);
+                // 9. Related Administrative Tasks
+                renderSection({
+                    title: 'Related Administrative Tasks',
+                    head: [['Objective Title', 'Status', 'Logged On']],
+                    body: tasks.map(t => [t.title, t.completed ? 'COMPLETED' : 'PENDING', new Date(t.createdAt).toLocaleDateString()]),
+                    headColor: [100, 116, 139]
+                });
+            }
 
-            // Savings Goals Section (Restored)
-            autoTable(doc, {
-                startY: 25,
-                head: [['Financal Goal', 'Target (INR)', 'Current (INR)', 'Progress (%)']],
-                body: goals.map(g => [
-                    g.title,
-                    g.targetAmount.toLocaleString(),
-                    g.currentAmount.toLocaleString(),
-                    `${((g.currentAmount / g.targetAmount) * 100).toFixed(1)}%`
-                ]),
-                theme: 'striped',
-                headStyles: { fillColor: [6, 182, 212] as [number, number, number] }
-            });
+            // 10. Full Transaction Audit Trail
+            if (filteredExpenses.length > 0) {
+                renderSection({
+                    title: 'Full Transaction Audit Trail',
+                    head: [['Date', 'Title', 'Category', 'Account', 'Amount']],
+                    body: filteredExpenses.map(e => [
+                        new Date(e.date).toLocaleDateString(),
+                        e.title,
+                        normalizeCategory(e.category),
+                        e.account?.name || 'General',
+                        `INR ${Number(e.amount || 0).toLocaleString()}`
+                    ]),
+                    headColor: primaryColor,
+                    theme: 'grid',
+                    styles: { fontSize: 8 }
+                });
+            }
 
-            const recY = (doc as any).lastAutoTable.finalY + 12;
-            doc.text('Recurring Payment Commitments', 14, recY);
-            autoTable(doc, {
-                startY: recY + 5,
-                head: [['Subscription', 'Cycle Day', 'Status', 'Current Amount (INR)']],
-                body: recurring.map(r => [r.name, `Day ${r.billingDay}`, r.status, r.amount.toLocaleString()]),
-                theme: 'grid',
-                headStyles: { fillColor: [245, 158, 11] as [number, number, number] }
-            });
-
-            const taskY = (doc as any).lastAutoTable.finalY + 12;
-            doc.text('Related Administrative Tasks', 14, taskY);
-            autoTable(doc, {
-                startY: taskY + 5,
-                head: [['Objective Title', 'Status', 'Logged On']],
-                body: tasks.map(t => [t.title, t.completed ? 'COMPLETED' : 'PENDING', new Date(t.createdAt).toLocaleDateString()]),
-                theme: 'striped',
-                headStyles: { fillColor: [100, 116, 139] as [number, number, number] }
-            });
-
-            // PAGE 4: DETAILED AUDIT LOG
-            doc.addPage();
-            doc.setFontSize(14);
-            doc.text('Full Transaction Audit trail', 14, 20);
-            
-            autoTable(doc, {
-                startY: 25,
-                head: [['Date', 'Title', 'Category', 'Account', 'Amount']],
-                body: filteredExpenses.map(e => [
-                    new Date(e.date).toLocaleDateString(),
-                    e.title,
-                    e.category,
-                    e.account?.name || 'General',
-                    `INR ${e.amount.toLocaleString()}`
-                ]),
-                theme: 'grid',
-                headStyles: { fillColor: primaryColor },
-                styles: { fontSize: 8 }
-            });
+            if (!allCategoriesSelected && emptySelectedCategories.length > 0) {
+                if (currentY > PAGE_BOTTOM_LIMIT) {
+                    doc.addPage();
+                    currentY = 20;
+                }
+                if (filteredExpenses.length === 0) {
+                    doc.setFontSize(14);
+                    doc.setTextColor(30, 41, 59);
+                    doc.setFont('helvetica', 'bold');
+                    doc.text('Full Transaction Audit Trail', 14, currentY);
+                    currentY += 7;
+                }
+                doc.setFontSize(10);
+                doc.setTextColor(100, 116, 139);
+                doc.setFont('helvetica', 'normal');
+                const emptyMsg = emptySelectedCategories.length === 1
+                    ? `Notice: "${emptySelectedCategories[0]}" doesn't have any expenses in the selected date range.`
+                    : `Notice: The following selected categories don't have any expenses in this period: ${emptySelectedCategories.join(', ')}.`;
+                const wrapped = doc.splitTextToSize(emptyMsg, 182);
+                doc.text(wrapped, 14, currentY);
+            }
 
             doc.save(`Complete_Audit_Statement_${new Date().toISOString().split('T')[0]}.pdf`);
             setIsGenerating(false);
             setIsComplete(true);
-            setTimeout(() => onClose(), 1500);
         } catch (error: any) {
             console.error('PDF Generation Error:', error);
             setErrorMessage(error.message || 'Failed to generate report.');
@@ -514,7 +717,9 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => 
 
     return (
         <div 
-            onClick={onClose}
+            onClick={() => {
+                if (!isComplete) onClose();
+            }}
             style={{
                 position: 'fixed',
                 top: 0, left: 0, right: 0, bottom: 0,
@@ -537,27 +742,60 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => 
                 position: 'relative',
                 boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)',
             }}>
-                <button onClick={onClose} style={{
-                    position: 'absolute',
-                    top: '1.25rem',
-                    right: '1.25rem',
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: '#94a3b8',
-                }}>
-                    <X size={24} />
-                </button>
-
                 {/* Header */}
-                <div style={{ marginBottom: '2rem' }}>
+                <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: '2rem',
+                    gap: '1rem',
+                }}>
                     <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: '800', color: '#1e293b' }}>
                         Custom Report Builder
                     </h2>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Close modal"
+                        style={{
+                            background: 'none',
+                            border: 'none',
+                            cursor: 'pointer',
+                            color: '#94a3b8',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: '4px',
+                        }}
+                    >
+                        <X size={24} />
+                    </button>
                 </div>
 
                 {!isComplete ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                        {/* Report Period Preset Dropdown */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                            <label style={{ fontSize: '1rem', fontWeight: '700', color: '#1e293b' }}>Report Period</label>
+                            <ModernSelect
+                                value={reportPeriod}
+                                options={REPORT_PERIOD_OPTIONS}
+                                onChange={handlePeriodChange}
+                                placeholder="Custom Date Range"
+                                triggerStyle={{
+                                    minHeight: '52px',
+                                    padding: '0 1rem',
+                                    borderWidth: '2px',
+                                    borderRadius: '8px',
+                                    fontSize: '1rem',
+                                }}
+                                menuStyle={{
+                                    zIndex: 3010,
+                                    maxHeight: '240px',
+                                }}
+                            />
+                        </div>
+
                         {/* Date Range Section */}
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             <label style={{ fontSize: '1rem', fontWeight: '700', color: '#1e293b' }}>Date Range</label>
@@ -566,13 +804,19 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => 
                                     label="Start" 
                                     value={startDate} 
                                     isActive={true} 
-                                    onChange={setStartDate} 
+                                    onChange={(date) => {
+                                        setReportPeriod('custom');
+                                        setStartDate(date);
+                                    }} 
                                 />
                                 <DatePicker 
                                     label="End" 
                                     value={endDate} 
                                     isActive={false} 
-                                    onChange={setEndDate} 
+                                    onChange={(date) => {
+                                        setReportPeriod('custom');
+                                        setEndDate(date);
+                                    }} 
                                 />
                             </div>
                         </div>
@@ -580,7 +824,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => 
                         {/* Categories Section - Modern Dropdown */}
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             <label style={{ fontSize: '1rem', fontWeight: '700', color: '#1e293b' }}>Categories</label>
-                            <div style={{ position: 'relative' }}>
+                            <div ref={categoryDropdownRef} style={{ position: 'relative' }}>
                                 <div 
                                     onClick={() => setIsCategoryOpen(!isCategoryOpen)}
                                     className="modern-select"
@@ -595,10 +839,14 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => 
                                         minHeight: '52px'
                                     }}
                                 >
-                                    <span style={{ color: selectedCategories.length === CATEGORIES.length ? '#1e293b' : '#6366f1', fontWeight: '600', fontSize: '1rem' }}>
-                                        {selectedCategories.length === CATEGORIES.length 
+                                    <span style={{ color: selectedCategories.length === availableCategories.length ? '#1e293b' : '#6366f1', fontWeight: '600', fontSize: '1rem' }}>
+                                        {selectedCategories.length === availableCategories.length 
                                             ? 'All Categories' 
-                                            : `${selectedCategories.length} Categories Selected`}
+                                            : selectedCategories.length === 0
+                                                ? 'Select Categories'
+                                                : selectedCategories.length === 1
+                                                    ? selectedCategories[0]
+                                                    : `${selectedCategories.length} Categories Selected`}
                                     </span>
                                 </div>
 
@@ -614,36 +862,61 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => 
                                         borderRadius: '12px',
                                         boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
                                         zIndex: 3001,
-                                        padding: '1.25rem',
-                                        display: 'grid',
-                                        gridTemplateColumns: '1fr 1fr',
-                                        gap: '8px',
-                                        maxHeight: '300px',
+                                        padding: '1.1rem 1.25rem',
+                                        maxHeight: '320px',
                                         overflowY: 'auto'
                                     }}>
-                                        {CATEGORIES.map(cat => {
-                                            const isSelected = selectedCategories.includes(cat);
-                                            return (
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', paddingBottom: '0.6rem', borderBottom: '1px solid #f1f5f9' }}>
+                                            <span style={{ fontSize: '0.8rem', fontWeight: '600', color: '#64748b' }}>
+                                                {selectedCategories.length} of {availableCategories.length} selected
+                                            </span>
+                                            <div style={{ display: 'flex', gap: '10px' }}>
                                                 <button
-                                                    key={cat}
-                                                    onClick={(e) => { e.stopPropagation(); toggleCategory(cat); }}
-                                                    style={{
-                                                        padding: '10px',
-                                                        borderRadius: '6px',
-                                                        border: 'none',
-                                                        background: isSelected ? '#f5f3ff' : 'transparent',
-                                                        color: isSelected ? '#6366f1' : '#1e293b',
-                                                        textAlign: 'left',
-                                                        fontSize: '0.9rem',
-                                                        fontWeight: isSelected ? '700' : '500',
-                                                        cursor: 'pointer',
-                                                        transition: 'all 0.2s'
-                                                    }}
+                                                    type="button"
+                                                    onClick={(e) => { e.stopPropagation(); setSelectedCategories(availableCategories); }}
+                                                    style={{ border: 'none', background: 'none', color: '#2563eb', fontSize: '0.8rem', fontWeight: '700', cursor: 'pointer' }}
                                                 >
-                                                    {isSelected && '✓ '} {cat}
+                                                    Select All
                                                 </button>
-                                            );
-                                        })}
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => { e.stopPropagation(); setSelectedCategories([]); }}
+                                                    style={{ border: 'none', background: 'none', color: '#64748b', fontSize: '0.8rem', fontWeight: '600', cursor: 'pointer' }}
+                                                >
+                                                    Clear
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div style={{
+                                            display: 'grid',
+                                            gridTemplateColumns: '1fr 1fr',
+                                            gap: '8px'
+                                        }}>
+                                            {availableCategories.map(cat => {
+                                                const isSelected = selectedCategories.includes(cat);
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        key={cat}
+                                                        onClick={(e) => { e.stopPropagation(); toggleCategory(cat); }}
+                                                        style={{
+                                                            padding: '10px',
+                                                            borderRadius: '6px',
+                                                            border: 'none',
+                                                            background: isSelected ? '#f5f3ff' : 'transparent',
+                                                            color: isSelected ? '#6366f1' : '#1e293b',
+                                                            textAlign: 'left',
+                                                            fontSize: '0.9rem',
+                                                            fontWeight: isSelected ? '700' : '500',
+                                                            cursor: 'pointer',
+                                                            transition: 'all 0.2s'
+                                                        }}
+                                                    >
+                                                        {isSelected && '✓ '} {cat}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
                                     </div>
                                 )}
                             </div>
@@ -669,32 +942,23 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => 
                         {/* Export Button */}
                         <div style={{ marginTop: '0.5rem' }}>
                             <button
+                                type="button"
                                 onClick={generatePDF}
                                 disabled={isGenerating}
+                                className="btn-premium-shine"
                                 style={{
                                     width: '100%',
-                                    padding: '1.25rem',
+                                    padding: '1.1rem 1.5rem',
                                     borderRadius: '10px',
-                                    background: isGenerating ? '#e2e8f0' : '#a5b4fc', 
-                                    color: 'white',
-                                    fontSize: '1.25rem',
-                                    fontWeight: '700',
-                                    border: 'none',
-                                    cursor: isGenerating ? 'not-allowed' : 'pointer',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
+                                    fontSize: '1.15rem',
                                     gap: '10px',
-                                    transition: 'all 0.2s'
                                 }}
-                                onMouseEnter={(e) => !isGenerating && (e.currentTarget.style.background = '#818cf8')}
-                                onMouseLeave={(e) => !isGenerating && (e.currentTarget.style.background = '#a5b4fc')}
                             >
                                 {isGenerating ? (
                                     <div className="spinner-small" />
                                 ) : (
                                     <>
-                                        <Download size={24} />
+                                        <Download size={22} />
                                         <span>Export to PDF</span>
                                     </>
                                 )}
@@ -703,10 +967,19 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => 
                     </div>
                 ) : (
                     <div style={{ padding: '2rem 0', textAlign: 'center' }}>
-                        <div style={{ color: '#6366f1', marginBottom: '1.5rem' }}>
-                            <Download size={48} />
-                        </div>
-                        <h3 style={{ fontSize: '1.5rem', fontWeight: '800', color: '#1e293b', margin: '0 0 0.5rem' }}>Report Exported!</h3>
+                        <h3 style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '10px',
+                            fontSize: '1.5rem',
+                            fontWeight: '800',
+                            color: '#1e293b',
+                            margin: '0 0 0.5rem'
+                        }}>
+                            <Download size={24} style={{ color: '#2563eb', flexShrink: 0 }} />
+                            <span>Report Exported!</span>
+                        </h3>
                         <p style={{ color: '#64748b', fontSize: '1rem', margin: 0 }}>Your custom financial PDF is ready.</p>
                     </div>
                 )}

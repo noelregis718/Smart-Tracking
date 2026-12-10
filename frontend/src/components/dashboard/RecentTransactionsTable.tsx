@@ -3,10 +3,12 @@ import { useAuth } from '../../context/AuthContext';
 import api from '../../lib/api';
 import { Card } from '../Card';
 import {
-    MoreVertical
+    MoreVertical,
+    Trash2
 } from 'lucide-react';
 import { ModernSelect } from '../ModernSelect';
 import { DatePicker } from '../DatePicker';
+import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 
 
 
@@ -67,6 +69,10 @@ export const RecentTransactionsTable = ({
     const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
     const [isOptionsOpen, setIsOptionsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
+    const [deleteTargetTx, setDeleteTargetTx] = useState<Transaction | null>(null);
+    const [deleteTargetAcc, setDeleteTargetAcc] = useState<Account | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
 
     const fetchData = async () => {
         try {
@@ -157,14 +163,31 @@ export const RecentTransactionsTable = ({
         }
     };
 
-    const handleDelete = async (id: string) => {
-        if (!window.confirm('Are you sure you want to delete this transaction?')) return;
+    const handleDelete = (id: string) => {
+        const target = transactions.find(tx => tx.id === id) || null;
+        if (!target) return;
+        setDeleteError(null);
+        setDeleteTargetTx(target);
+    };
+
+    const confirmDelete = async () => {
+        setIsDeleting(true);
+        setDeleteError(null);
         try {
-            await api.delete(`/expenses/${id}`);
-            await fetchData();
+            if (deleteTargetTx) {
+                await api.delete(`/expenses/${deleteTargetTx.id}`);
+                await fetchData();
+                setDeleteTargetTx(null);
+            } else if (deleteTargetAcc) {
+                await api.delete(`/accounts/${deleteTargetAcc.id}`);
+                await fetchData();
+                setDeleteTargetAcc(null);
+            }
         } catch (error) {
             console.error('Delete failed:', error);
-            alert('Failed to delete transaction');
+            setDeleteError(deleteTargetAcc ? 'Failed to delete account. Please try again.' : 'Failed to delete transaction. Please try again.');
+        } finally {
+            setIsDeleting(false);
         }
     };
 
@@ -486,15 +509,14 @@ export const RecentTransactionsTable = ({
                                                 <div style={{ fontSize: '0.75rem', color: '#64748b' }}>₹{acc.balance.toLocaleString()}</div>
                                             </div>
                                             <button 
-                                                onClick={async () => {
-                                                    if(confirm(`Delete account "${acc.name}"?`)) {
-                                                        await api.delete(`/accounts/${acc.id}`);
-                                                        await fetchData();
-                                                    }
+                                                onClick={() => {
+                                                    setDeleteError(null);
+                                                    setDeleteTargetAcc(acc);
                                                 }}
-                                                style={{ padding: '6px', border: 'none', background: '#fee2e2', color: '#ef4444', borderRadius: '4px', cursor: 'pointer' }}
+                                                style={{ padding: '6px', border: 'none', background: '#fee2e2', color: '#ef4444', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                                title="Delete Account"
                                             >
-                                                🗑️
+                                                <Trash2 size={15} />
                                             </button>
                                         </div>
                                     ))
@@ -732,6 +754,23 @@ export const RecentTransactionsTable = ({
                     </tbody>
                 </table>
             </div>
+
+            <ConfirmDeleteModal
+                isOpen={Boolean(deleteTargetTx || deleteTargetAcc)}
+                title={deleteTargetAcc ? 'Delete Account' : 'Delete Transaction'}
+                message={
+                    deleteTargetAcc
+                        ? `Are you sure you want to delete account "${deleteTargetAcc.name}"? This action cannot be undone.`
+                        : `Are you sure you want to delete "${deleteTargetTx?.title || 'this transaction'}"? This action cannot be undone.`
+                }
+                isDeleting={isDeleting}
+                errorMessage={deleteError}
+                onConfirm={confirmDelete}
+                onCancel={() => {
+                    setDeleteTargetTx(null);
+                    setDeleteTargetAcc(null);
+                }}
+            />
         </Card>
     );
 };
