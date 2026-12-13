@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { prisma } from '../lib/prisma';
+import { prisma, ensureOnboardingColumn } from '../lib/prisma';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret';
 
@@ -54,6 +54,7 @@ export const googleLogin = async (req: Request, res: Response) => {
     }
 
     try {
+        await ensureOnboardingColumn();
         let idToken = credential;
 
         // If code is provided, exchange it for tokens
@@ -144,6 +145,7 @@ export const register = async (req: Request, res: Response) => {
     }
 
     try {
+        await ensureOnboardingColumn();
         const existingUser = await prisma.user.findUnique({ where: { email } });
         if (existingUser) {
             return res.status(400).json({ error: 'Email already in use' });
@@ -183,6 +185,7 @@ export const login = async (req: Request, res: Response) => {
     }
 
     try {
+        await ensureOnboardingColumn();
         const user = await prisma.user.findUnique({ where: { email } });
         if (!user || !user.password) {
             return res.status(401).json({ error: 'Invalid email or password' });
@@ -212,6 +215,7 @@ export const login = async (req: Request, res: Response) => {
 
 export const getCurrentUser = async (req: any, res: Response) => {
     try {
+        await ensureOnboardingColumn();
         const user = await prisma.user.findUnique({
             where: { id: req.userId }
         });

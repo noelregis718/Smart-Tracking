@@ -1,5 +1,5 @@
 import { Response } from 'express';
-import { prisma } from '../lib/prisma';
+import { prisma, ensureOnboardingColumn } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
 
 const parseNum = (val: unknown, fallback = 0): number => {
@@ -27,6 +27,7 @@ export const completeOnboarding = async (req: AuthRequest, res: Response) => {
   } = req.body || {};
 
   try {
+    await ensureOnboardingColumn();
     const updatedUser = await prisma.$transaction(async (tx) => {
       if (!skip) {
         let primaryAccountId: string | undefined;
