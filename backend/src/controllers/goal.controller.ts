@@ -6,17 +6,6 @@ export const getGoals = async (req: AuthRequest, res: Response) => {
   const userId = req.userId;
 
   try {
-    // Ensure the user exists in our local database (Clerk Sync)
-    await prisma.user.upsert({
-      where: { id: userId },
-      update: {},
-      create: {
-        id: userId,
-        email: `${userId}@clerk.local`,
-        name: 'Clerk User',
-      },
-    });
-
     const goals = await prisma.goal.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
@@ -32,17 +21,6 @@ export const createGoal = async (req: AuthRequest, res: Response) => {
   const { title, targetAmount, currentAmount, targetDate, color, status } = req.body;
 
   try {
-    // Ensure the user exists in our local database (Clerk Sync)
-    await prisma.user.upsert({
-      where: { id: userId },
-      update: {},
-      create: {
-        id: userId,
-        email: `${userId}@clerk.local`,
-        name: 'Clerk User',
-      },
-    });
-
     const parsedTarget = parseFloat(targetAmount);
     const parsedCurrent = parseFloat(currentAmount || '0');
 

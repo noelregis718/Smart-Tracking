@@ -21,17 +21,6 @@ export const createLoan = async (req: AuthRequest, res: Response) => {
   const { name, amount, total } = req.body;
 
   try {
-    // Ensure the user exists (Sync)
-    await prisma.user.upsert({
-      where: { id: userId },
-      update: {},
-      create: {
-        id: userId,
-        email: `${userId}@clerk.local`,
-        name: 'Clerk User',
-      },
-    });
-
     const loan = await prisma.loan.create({
       data: {
         name,

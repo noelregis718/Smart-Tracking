@@ -20,14 +20,14 @@ export const getDashboardSummary = async (req: AuthRequest, res: Response) => {
       expenses,
       recurring
     ] = await Promise.all([
-      prisma.income.findMany({ where: { userId } }),
+      prisma.income.findMany({ where: { userId }, orderBy: { date: 'desc' } }),
       prisma.budget.findMany({ where: { userId } }),
-      prisma.account.findMany({ where: { userId } }),
-      prisma.loan.findMany({ where: { userId } }),
-      prisma.investment.findMany({ where: { userId } }),
-      prisma.goal.findMany({ where: { userId } }),
-      prisma.expense.findMany({ where: { userId } }),
-      prisma.recurringPayment.findMany({ where: { userId } })
+      prisma.account.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
+      prisma.loan.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
+      prisma.investment.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
+      prisma.goal.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
+      prisma.expense.findMany({ where: { userId }, include: { account: true }, orderBy: { date: 'desc' } }),
+      prisma.recurringPayment.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } })
     ]);
 
     res.json({

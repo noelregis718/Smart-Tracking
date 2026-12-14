@@ -21,17 +21,6 @@ export const createInvestment = async (req: AuthRequest, res: Response) => {
   const { title, amount, change } = req.body;
 
   try {
-    // Sync user
-    await prisma.user.upsert({
-      where: { id: userId },
-      update: {},
-      create: {
-        id: userId,
-        email: `${userId}@clerk.local`,
-        name: 'Clerk User',
-      },
-    });
-
     const investment = await prisma.investment.create({
       data: {
         title,

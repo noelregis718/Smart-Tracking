@@ -38,11 +38,11 @@ export const Goals = () => {
 
     const fetchGoals = async () => {
         try {
-            const res = await api.get('/goals');
+            const [res, accRes] = await Promise.all([
+                api.get('/goals'),
+                api.get('/accounts')
+            ]);
             setGoals(res.data);
-            
-            // Also fetch accounts here to keep data in sync
-            const accRes = await api.get('/accounts');
             setAccounts(accRes.data);
         } catch (error: any) {
             console.error('Failed to fetch data:', error);

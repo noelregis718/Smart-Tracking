@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import api from '../lib/api';
+import api, { clearApiCache } from '../lib/api';
 
 interface User {
     id: string;
@@ -32,7 +32,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
             const response = await api.post(`/auth/google`, params);
             const { token, user: userData } = response.data;
+            clearApiCache();
             localStorage.setItem('token', token);
+            if (userData?.onboardingCompleted !== false) {
+                void api.get('/dashboard/summary').catch(() => {});
+            }
             setUser(userData);
             return true;
         } catch (error) {
@@ -54,7 +58,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
             const response = await api.post(`/auth/login`, { email, password });
             const { token, user: userData } = response.data;
+            clearApiCache();
             localStorage.setItem('token', token);
+            if (userData?.onboardingCompleted !== false) {
+                void api.get('/dashboard/summary').catch(() => {});
+            }
             setUser(userData);
             return { success: true, onboardingCompleted: userData?.onboardingCompleted };
         } catch (error: any) {
@@ -70,6 +78,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
             const response = await api.post(`/auth/register`, { email, password, name });
             const { token, user: userData } = response.data;
+            clearApiCache();
             localStorage.setItem('token', token);
             setUser(userData);
             return { success: true, onboardingCompleted: userData?.onboardingCompleted };
@@ -83,10 +92,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const setOnboardingCompleted = (completed: boolean) => {
+        clearApiCache();
+        if (completed) {
+            void api.get('/dashboard/summary').catch(() => {});
+        }
         setUser((prev) => (prev ? { ...prev, onboardingCompleted: completed } : prev));
     };
 
     const logout = () => {
+        clearApiCache();
         localStorage.clear(); // Clear EVERYTHING to be safe
         setUser(null);
         // Force a hard reload to the landing page to reset all memory variables
@@ -103,6 +117,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
             try {
                 const response = await api.get('/auth/me');
+                if (response.data?.onboardingCompleted !== false) {
+                    void api.get('/dashboard/summary').catch(() => {});
+                }
                 setUser(response.data);
             } catch (error) {
                 console.error('Check auth failed:', error);

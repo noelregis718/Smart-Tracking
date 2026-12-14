@@ -20,17 +20,6 @@ export const upsertBudget = async (req: AuthRequest, res: Response) => {
   const { category, limit } = req.body;
 
   try {
-    // Sync user
-    await prisma.user.upsert({
-      where: { id: userId },
-      update: {},
-      create: {
-        id: userId,
-        email: `${userId}@clerk.local`,
-        name: 'Clerk User',
-      },
-    });
-
     const budget = await prisma.budget.upsert({
       where: {
         userId_category: { userId: userId as string, category },
@@ -55,17 +44,6 @@ export const bulkUpsertBudgets = async (req: AuthRequest, res: Response) => {
   const { budgets } = req.body; // Array of { category, limit }
 
   try {
-    // Sync user
-    await prisma.user.upsert({
-      where: { id: userId },
-      update: {},
-      create: {
-        id: userId,
-        email: `${userId}@clerk.local`,
-        name: 'Clerk User',
-      },
-    });
-
     const results = await Promise.all(
       budgets.map((b: any) => 
         prisma.budget.upsert({

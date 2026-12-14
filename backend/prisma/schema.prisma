@@ -41,6 +41,8 @@ model Goal {
   tasks         Task[]
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model Loan {
@@ -52,6 +54,8 @@ model Loan {
   userId    String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model Account {
@@ -63,6 +67,8 @@ model Account {
   expenses  Expense[]
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+
+  @@index([userId])
 }
 
 model Expense {
@@ -77,6 +83,8 @@ model Expense {
   accountId String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId, date])
 }
 
 model Investment {
@@ -88,6 +96,8 @@ model Investment {
   userId    String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model Budget {
@@ -114,6 +124,8 @@ model RecurringPayment {
   userId        String
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model Task {
@@ -126,6 +138,9 @@ model Task {
   goalId    String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([userId, goalId])
 }
 
 model Income {
@@ -139,5 +154,7 @@ model Income {
   userId    String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId, date])
 }
 

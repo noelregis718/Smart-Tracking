@@ -22,19 +22,6 @@ export const createExpense = async (req: AuthRequest, res: Response) => {
   const { title, amount, category, date, accountId } = req.body;
 
   try {
-    // Ensure the user exists in our local database (Clerk Sync)
-    // We'll use a placeholder email derived from the userId if we don't have it
-    // since we made the email unique but the password and name optional.
-    await prisma.user.upsert({
-      where: { id: userId },
-      update: {},
-      create: {
-        id: userId,
-        email: `${userId}@clerk.local`, // Fallback email for Clerk users
-        name: 'Clerk User',
-      },
-    });
-
     const expense = await prisma.expense.create({
       data: {
         title,

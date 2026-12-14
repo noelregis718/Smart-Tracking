@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import AnalyticsCard from './AnalyticsCard';
 
 const FINNHUB_KEY = import.meta.env.VITE_FINNHUB_API_KEY;
+const NEWS_CACHE_TTL_MS = 5 * 60_000;
+let cachedNews: NewsItem[] | null = null;
+let cachedNewsAt = 0;
 
 interface NewsItem {
     id: number;
@@ -13,8 +16,9 @@ interface NewsItem {
 }
 
 const StockMarketNews: React.FC = () => {
-    const [news, setNews] = useState<NewsItem[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const hasFreshCache = Boolean(cachedNews && Date.now() - cachedNewsAt < NEWS_CACHE_TTL_MS);
+    const [news, setNews] = useState<NewsItem[]>(hasFreshCache && cachedNews ? cachedNews : []);
+    const [isLoading, setIsLoading] = useState(!hasFreshCache);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -22,6 +26,12 @@ const StockMarketNews: React.FC = () => {
             if (!FINNHUB_KEY) {
                 setError('API Key missing');
                 setIsLoading(false);
+                return;
+            }
+            if (cachedNews && Date.now() - cachedNewsAt < NEWS_CACHE_TTL_MS) {
+                setNews(cachedNews);
+                setIsLoading(false);
+                setError(null);
                 return;
             }
             
@@ -33,7 +43,10 @@ const StockMarketNews: React.FC = () => {
                 const newsData = await newsRes.json();
                 
                 if (Array.isArray(newsData)) {
-                    setNews(newsData.slice(0, 6));
+                    const topSix = newsData.slice(0, 6);
+                    cachedNews = topSix;
+                    cachedNewsAt = Date.now();
+                    setNews(topSix);
                     setError(null);
                 } else {
                     console.error('Unexpected news data format:', newsData);
