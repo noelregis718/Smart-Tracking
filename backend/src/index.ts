@@ -16,6 +16,7 @@ import incomeRoutes from './routes/income.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import externalRoutes from './routes/external.routes';
 import onboardingRoutes from './routes/onboarding.routes';
+import { buildOpenApiSpec, renderSwaggerHtml } from './docs/openapi';
 
 
 const app = express();
@@ -54,6 +55,17 @@ app.use((req, res, next) => {
 // Routes
 app.get('/', (req, res) => {
   res.send('Smart Expense Tracker API (v2) is running!');
+});
+
+app.get(['/api-docs.json', '/api-docs/openapi.json'], (req, res) => {
+  const host = req.get('host') || `localhost:${PORT}`;
+  const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0] || req.protocol || 'http';
+  res.json(buildOpenApiSpec(`${proto}://${host}`));
+});
+
+app.get(['/api-docs', '/api-docs/', '/api/docs'], (req, res) => {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(renderSwaggerHtml('/api-docs.json'));
 });
 
 app.use('/api/auth', authRoutes);
